@@ -1,0 +1,41 @@
+# TODO: Replace NS deletion with Helm Release deletion
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: preview-cleanup
+  namespace: preview-cleanup
+spec:
+  schedule: "0 * * * *" # hourly
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: cleanup-sa
+          restartPolicy: Never
+          containers:
+          - name: cleanup
+            image: bitnami/kubectl:1.30.4
+            command:
+              - /bin/sh
+              - -c
+              - |
+                NOW=$(date +%s)
+                kubectl get ns -l preview=true --no-headers | awk '{print $1}' | while read ns; do
+                  CREATED=$(kubectl get ns "$ns" -o jsonpath='{.metadata.labels.created-at}')
+                  TTL=$(kubectl get ns "$ns" -o jsonpath='{.metadata.labels.ttl-hours}')
+
+                  if [ -z "$CREATED" ] || [ -z "$TTL" ]; then
+                    echo "Skipping $ns — missing label(s)"
+                    continue
+                  fi
+
+                  CREATED_TS=$(date -d "${CREATED:0:8} ${CREATED:8:2}:${CREATED:10:2}:${CREATED:12:2}" +%s)
+                  EXPIRE_TS=$((CREATED_TS + TTL * 3600))
+
+                  if [ "$NOW" -ge "$EXPIRE_TS" ]; then
+                    echo "Deleting expired namespace $ns"
+                    kubectl delete ns "$ns"
+                  else
+                    echo "Namespace $ns still valid"
+                  fi
+                done

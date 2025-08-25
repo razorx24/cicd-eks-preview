@@ -1,0 +1,36 @@
+# RBAC configuration for Helm deployment permissions
+# This file defines Kubernetes roles and role bindings for Helm deployments
+# Currently commented out - uncomment and modify as needed for your deployment strategy
+
+# Role definition for Helm deployment permissions
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: Role
+# metadata:
+#   name: helm-deployer
+#   namespace: default
+# rules:
+# - apiGroups: [""]
+#   resources: ["secrets","configmaps","services"]
+#   verbs: ["get","list","watch","create","update","patch","delete"]
+# - apiGroups: ["apps"]
+#   resources: ["deployments","replicasets"]
+#   verbs: ["get","list","watch","create","update","patch","delete"]
+# - apiGroups: ["networking.k8s.io"]
+#   resources: ["ingresses"]
+#   verbs: ["get","list","watch","create","update","patch","delete"]
+
+# Role binding to associate the role with an AWS IAM role
+# This enables AWS IAM roles to have Kubernetes permissions
+# ---
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: RoleBinding
+# metadata:
+#   name: helm-deployer-binding
+#   namespace: default
+# subjects:
+# - kind: User
+#   name: arn:aws:iam::${AWS_ACCOUNT_ID}:role/github-actions-eks
+# roleRef:
+#   apiGroup: rbac.authorization.k8s.io
+#   kind: Role
+#   name: helm-deployer

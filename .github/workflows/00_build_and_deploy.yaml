@@ -1,0 +1,88 @@
+# GitHub Actions workflow for preview deployment pipeline
+# This workflow builds, pushes Docker images to ECR, and deploys to EKS cluster
+# Triggered on pushes to dev-* branches for preview environments
+name: Preview Deployment Pipeline
+run-name: Build, Push and Deploy
+
+# Workflow triggers
+on: 
+  push:
+    branches: [ "dev-*" ]  # Only trigger on dev-* branch pushes
+    # tags: [ "preview*" ] # Uncomment to enable tag-based deployment triggers
+  
+  # pull_request:
+  #   branches:
+  #     - master  # Uncomment to enable PR-based deployments to master
+
+# Required permissions for OIDC authentication and repository access
+permissions:
+  id-token: write # Required for OIDC authentication to AWS
+  contents: read  # Required to read repository contents
+
+# Environment variables for the workflow
+env:
+  AWS_REGION: us-east-1                    # AWS region for all resources
+  AWSACCOUNTID: ${{ vars.AWS_ACCOUNT_ID }} # AWS Account ID (stored as GitHub variable)
+  IMAGE_NAME: flask-app                    # Docker image name for the application
+  EKS_CLUSTER: devops-mr-cd               # EKS cluster name
+  HOST: ${{ vars.PREVIEW_HOST }}          # Preview domain host (stored as GitHub variable)
+
+jobs:
+  main:
+    # if: startsWith(github.head_ref, 'dev') # Uncomment to filter PRs from dev* branches
+    runs-on: self-hosted  # Uses self-hosted runner for better performance and cost
+    
+    steps:
+      # Step 1: Generate short SHA for unique deployment naming
+      - name : Add SHORT_SHA Environment Variable
+        id   : short-sha
+        shell: bash      
+        run  : echo "SHORT_SHA=`git rev-parse --short HEAD`" >> $GITHUB_ENV
+
+      # Step 2: Checkout repository code
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      # Step 3: Configure AWS credentials using OIDC (no long-term credentials needed)
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWSACCOUNTID }}:role/github-actions-eks
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Step 4: Login to Amazon ECR for Docker image pushing
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Step 5: Build and push Docker image to ECR with unique tagging
+      - name: Build and push Docker image to ECR
+        run: |
+          # Build Docker image with branch name and short SHA for unique identification
+          docker build -t ${{ env.IMAGE_NAME }}:${{ github.ref_name }}-${{ env.SHORT_SHA }} ./build
+          # Tag image for ECR registry
+          docker tag ${{ env.IMAGE_NAME }}:${{ github.ref_name }}-${{ env.SHORT_SHA }} ${{ env.AWSACCOUNTID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ github.ref_name }}-${{ env.SHORT_SHA }}
+          # Push image to ECR
+          docker push ${{ env.AWSACCOUNTID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ github.ref_name }}-${{ env.SHORT_SHA }}
+
+      # Step 6: Configure kubectl for EKS cluster access
+      - name: kubeconfig for cluster
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+      
+      # Step 7: Deploy application using Helm with dynamic values
+      - name: Helm deploy/upgrade
+        run: |
+          helm upgrade --install "preview-${{ github.ref_name }}-${{ env.SHORT_SHA }}" "./app-chart/flask-app" \
+              --set image.repository="${{ env.AWSACCOUNTID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}" \
+              --set image.tag="${{ github.ref_name }}-${{ env.SHORT_SHA }}" \
+              --set replicaCount=1 \
+              --set ttl=2 \
+
+      # Step 8: Announce deployment endpoint for easy access
+      - name: Announce endpoint # TODO: Query the actual URL from the service
+        run: |
+          echo "http://preview-${{ github.ref_name }}-${{ env.SHORT_SHA }}.${{ env.HOST }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Future enhancement: Integrate with frontend API for custom header routing
+      # - name: Trigger Frontend API to add preview URL route accessible by custom header # TODO:
+      #   run:

@@ -1,0 +1,61 @@
+# ALB (Application Load Balancer) Ingress configuration for preview environments
+# This file configures the AWS Load Balancer Controller for preview deployments
+
+---
+# IngressClassParams defines the configuration for the preview ALB
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: preview-alb-params
+spec:
+  scheme: internal  # Internal ALB (not internet-facing)
+  # scheme: internet-facing  # Uncomment for internet-facing ALB
+  subnets:
+    ids:
+      - "${PRIVATE_SUBNET_1}"  # Private subnet 1
+      - "${PRIVATE_SUBNET_2}"  # Private subnet 2
+      - "${PRIVATE_SUBNET_3}"  # Private subnet 3
+
+---
+# IngressClass defines the controller to use for preview ALB ingress
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: preview-alb-class
+  annotations:
+    # Use this annotation to set an IngressClass as Default
+    # If an Ingress doesn't specify a class, it will use the Default
+    ingressclass.kubernetes.io/is-default-class: "true"
+spec:
+  # Configures the IngressClass to use EKS Auto Mode with ALB controller
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    # Use the name of the IngressClassParams set in the previous step
+    name: preview-alb-params
+
+---
+# Placeholder Ingress resource for preview ALB group
+# This ingress serves as a placeholder to create the ALB group
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: placeholder-preview-alb-ingress
+  annotations:
+    kubernetes.io/ingress.class: preview-alb-class  # Use the preview ALB class
+    alb.ingress.kubernetes.io/group.name: "preview"  # ALB group name for shared ALB
+    alb.ingress.kubernetes.io/group.order: "1"       # Order within the ALB group
+spec:
+  # ingressClassName: preview-alb-class  # Alternative way to specify ingress class
+  rules:
+    - host: "${PREVIEW_DOMAIN}"  # Preview domain for routing
+      http:
+        paths:
+          - path: /placeholder  # Placeholder path
+            pathType: Prefix
+            backend:
+              service:
+                name: placeholder-service  # Placeholder service
+                port:
+                  number: 80

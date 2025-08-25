@@ -1,0 +1,19 @@
+# Helm chart metadata for Flask application
+# This file defines the chart's metadata, version, and maintainer information
+
+apiVersion: v2
+name: flask-app
+description: A Helm chart for a simple flask application used in preview deployments
+type: application
+version: "0.1.0"  # Chart version - increment when making changes to the chart
+appVersion: "0.1.0"  # Application version - should match the application version
+
+# Maintainer information
+maintainers:
+  - name: "author"
+    email: "author@example.com"  # Replace with actual maintainer email
+    url: "${GITHUB_REPOSITORY_URL}"  # GitHub repository URL
+
+# Source code locations
+sources:
+  - "${GITHUB_REPOSITORY_URL}"  # Primary source repository

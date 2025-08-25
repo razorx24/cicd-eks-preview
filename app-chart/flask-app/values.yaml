@@ -1,0 +1,37 @@
+# Default values for flask-app.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# Namespace TTL labels, hours; used for cleanup job to automatically remove old preview deployments
+ttl: 2
+
+# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
+# For preview environments, typically set to 1 to minimize resource usage
+replicaCount: 1
+
+# This sets the application environment variables
+# These are default values that can be overridden during deployment
+app:
+  secret_key: "SECRET_KEY_CHART_DEFAULT"      # Application secret key (should be overridden in production)
+  db_password: "DB_PASSWORD_CHART_DEFAULT"    # Database password (should be overridden in production)
+  api_base_url: "API_BASE_URL_CHART_DEFAULT"  # External API base URL
+  log_level: "info"                           # Logging level (debug, info, warning, error)
+  max_connections: 5                          # Maximum database connections
+
+# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
+image:
+  # ECR repository URL - should be dynamically set during deployment
+  repository: "${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/flask-app"
+  # Overrides the image tag whose default is the chart appVersion.
+  # TODO: remove this hardcoded tag; it's only for manual testing
+  tag: "130825-112151" # TODO: remove this; manual testing
+  # tag: "${image-tag}"  # Use this format for dynamic tag assignment
+
+# This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
+service:
+  appPort: 5000    # Port the application listens on inside the container
+  exposePort: 80   # Port the service exposes externally
+    
+# Grace period for pod termination (0 = immediate termination)
+# Useful for preview environments where quick cleanup is desired
+terminationGracePeriodSeconds: 0

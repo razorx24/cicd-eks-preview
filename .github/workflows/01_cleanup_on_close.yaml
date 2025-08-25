@@ -1,0 +1,56 @@
+# GitHub Actions workflow for cleanup on pull request close
+# This workflow removes preview deployments when PRs are closed to save resources
+# Triggered when pull requests targeting master branch are closed
+name: Cleanup on close
+run-name: Cleanup
+
+# Workflow triggers
+on:
+  pull_request:
+    types:
+      - closed        # Only trigger when PR is closed (merged or abandoned)
+    branches:
+      - master        # Only for PRs targeting master branch
+
+# Required permissions for OIDC authentication and repository access
+permissions:
+  id-token: write # Required for OIDC authentication to AWS
+  contents: read  # Required to read repository contents
+
+# Environment variables for the workflow
+env:
+  AWS_REGION: us-east-1                    # AWS region for all resources
+  AWSACCOUNTID: ${{ vars.AWS_ACCOUNT_ID }} # AWS Account ID (stored as GitHub variable)
+  EKS_CLUSTER: devops-mr-cd               # EKS cluster name
+
+jobs:
+  cleanup:
+    runs-on: self-hosted  # Uses self-hosted runner for better performance and cost
+    
+    steps:
+      # Step 1: Generate short SHA for identifying the deployment to clean up
+      - name : Add SHORT_SHA Environment Variable
+        id   : short-sha
+        shell: bash      
+        run  : echo "SHORT_SHA=`git rev-parse --short HEAD`" >> $GITHUB_ENV
+
+      # Step 2: Checkout repository code
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      # Step 3: Configure AWS credentials using OIDC (no long-term credentials needed)
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWSACCOUNTID }}:role/github-actions-eks
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Step 4: Configure kubectl for EKS cluster access
+      - name: kubeconfig for cluster
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+      
+      # Step 5: Remove the preview deployment using Helm
+      - name: Helm uninstall
+        run: |
+          helm uninstall "preview-${{ github.ref_name }}-${{ env.SHORT_SHA }}"

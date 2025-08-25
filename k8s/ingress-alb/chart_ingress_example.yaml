@@ -1,0 +1,25 @@
+# Example Ingress configuration for Helm chart deployments
+# This template shows how to configure ingress for preview deployments using ALB
+# The ingress routes traffic to the Flask application service
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: preview-{{ .Release.Name }}-flask-app-ingress
+  annotations:
+    kubernetes.io/ingress.class: preview-alb-class  # Use the preview ALB class
+    alb.ingress.kubernetes.io/group.name: "preview"  # ALB group name for shared ALB
+    # alb.ingress.kubernetes.io/group.order: "1"  # Uncomment to set order within ALB group
+spec:
+  ingressClassName: preview-alb-class  # Alternative way to specify ingress class
+  rules:
+    - host: "${PREVIEW_DOMAIN}"  # Preview domain for routing
+      http:
+        paths:
+          - path: /{{ .Release.Name }}  # Path-based routing using release name
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-flask  # Service name based on release
+                port:
+                  number: {{ .Values.service.exposePort }}  # Port from Helm values

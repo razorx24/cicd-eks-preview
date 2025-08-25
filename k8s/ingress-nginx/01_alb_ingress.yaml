@@ -1,0 +1,60 @@
+# ALB (Application Load Balancer) Ingress configuration for EKS
+# This file configures the AWS Load Balancer Controller for internal ALB setup
+
+---
+# IngressClassParams defines the configuration for the ALB
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: alb-internal-params
+spec:
+  scheme: internal  # Internal ALB (not internet-facing)
+  # scheme: internet-facing  # Uncomment for internet-facing ALB
+  subnets:
+    ids:
+      - "${PRIVATE_SUBNET_1}"  # Private subnet 1
+      - "${PRIVATE_SUBNET_2}"  # Private subnet 2
+      - "${PRIVATE_SUBNET_3}"  # Private subnet 3
+
+---
+# IngressClass defines the controller to use for ALB ingress
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb-internal
+  annotations:
+    # Use this annotation to set an IngressClass as Default
+    # If an Ingress doesn't specify a class, it will use the Default
+    # ingressclass.kubernetes.io/is-default-class: "true"
+spec:
+  # Configures the IngressClass to use EKS Auto Mode with ALB controller
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    # Use the name of the IngressClassParams set in the previous step
+    name: alb-internal-params
+
+---
+# Ingress resource for routing traffic to the nginx controller
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: preview-alb-ingress
+  namespace: ingress-nginx
+  annotations:
+    alb.ingress.kubernetes.io/target-type: ip  # Use IP mode for better performance
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'  # Listen on HTTP port 80
+spec:
+  ingressClassName: alb-internal  # Use the ALB ingress class
+  rules:
+    - host: ${PREVIEW_DOMAIN}  # Preview domain for routing
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingress-nginx-controller  # Route to nginx controller service
+                port:
+                  number: 80
